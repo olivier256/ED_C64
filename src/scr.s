@@ -19,7 +19,7 @@
         .export scr_init, scr_done, scr_at, scr_fill, scr_puts, scr_attr
         .export scr_box, scr_shadow, scr_hot, scr_begin, scr_flush
         .export scr_cursor, scr_shape, scr_blink, scr_over
-        .export p2s, rowlo, rowhi
+        .export p2s, rowlo, rowhi, sbar_bg
 
         .bss
 
@@ -36,6 +36,8 @@ old20:  .res    1
 old21:  .res    1
 old18:  .res    1
 scr_over: .res  1                       ; une boite a ete dessinee
+sbar_bg: .res   1                       ; fond de la barre d'etat
+rphase:  .res   1                       ; 0 : on attend la barre, 1 : sa fin
 
         .code
 
@@ -133,9 +135,96 @@ scr_init:
         sta     CRAM+$2E8,x
         inx
         bne     @clr
+        lda     #C_CYAN
+        sta     sbar_bg
+        ; (suite : rast_on)
+
+; ------------------------------------------------------------ la barre
+; Le C64 n'a qu'une couleur de fond pour tout l'ecran : des lettres
+; blanches sur une barre cyan sont impossibles avec des caracteres en
+; negatif (leurs lettres prennent la couleur du fond, le bleu). On change
+; donc la couleur du fond le temps de la derniere rangee, avec une
+; interruption de balayage (raster) en deux temps :
+;
+;   ligne RL_BAR : on attend la derniere ligne de la rangee 23, puis la
+;                  fin de son trace (bord droit), et le fond prend
+;                  sbar_bg. La rangee 24 commence en ligne 243.
+;   ligne RL_END : sous l'ecran, le fond redevient bleu ; puis le
+;                  traitement habituel du KERNAL (horloge, clavier).
+;
+; Cette interruption remplace celle du CIA (le KERNAL lit le clavier
+; 50 fois par seconde au lieu de 60) : les deux se croiseraient, et la
+; barre trembloterait chaque fois que celle du CIA retarderait l'autre.
+RL_BAR  = 240
+RL_END  = 252
+CINV    = $0314
+
+rast_on:
+        sei
+        lda     #$7F                    ; plus d'interruption du CIA 1
+        sta     $DC0D
+        lda     $DC0D
+        lda     #<rast
+        sta     CINV
+        lda     #>rast
+        sta     CINV+1
+        lda     #RL_BAR
+        sta     VIC+$12
+        lda     VIC+$11                 ; (bit 8 de la ligne a zero)
+        and     #$7F
+        sta     VIC+$11
+        lda     #0
+        sta     rphase
+        lda     #1
+        sta     VIC+$1A                 ; interruption de balayage
+        sta     VIC+$19
+        cli
         rts
 
+rast_off:
+        sei
+        lda     #0
+        sta     VIC+$1A
+        lda     #$0F
+        sta     VIC+$19
+        lda     #$31
+        sta     CINV
+        lda     #$EA
+        sta     CINV+1
+        lda     #$81                    ; le CIA 1 reprend
+        sta     $DC0D
+        cli
+        rts
+
+; Arrivee par le KERNAL ($FF48 : A, X, Y empiles, puis JMP (CINV))
+rast:   lda     #$0F
+        sta     VIC+$19                 ; acquitte
+        lda     rphase
+        bne     @end
+        ldx     sbar_bg
+        lda     #RL_BAR + 2             ; derniere ligne de la rangee 23
+@w:     cmp     VIC+$12                 ; 9 cycles par tour
+        beq     @on
+        bcs     @w
+        bcc     @now                    ; deja passee (interruption en retard)
+@on:    ldy     #10                     ; vers le bord droit : 5 x 10 - 1
+@d:     dey
+        bne     @d
+@now:   stx     VIC+$21
+        inc     rphase
+        lda     #RL_END
+        sta     VIC+$12
+        jmp     $EA81                   ; fin d'interruption du KERNAL
+@end:   lda     #C_BLUE
+        sta     VIC+$21
+        lda     #0
+        sta     rphase
+        lda     #RL_BAR
+        sta     VIC+$12
+        jmp     $EA31                   ; horloge, clavier, puis RTI
+
 scr_done:
+        jsr     rast_off
         lda     old20
         sta     VIC+$20
         lda     old21

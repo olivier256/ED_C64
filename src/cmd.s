@@ -1384,7 +1384,7 @@ b_ok:      .word m_ok
 b_yesno:   .word m_yes, m_no
 b_ync:     .word m_yes, m_no, m_cancel
 m_tabout:  .byte "A propos de ED", 0
-m_about:   .byte "ED version 6.0-c64 (assembleur)", 13, 13
+m_about:   .byte "ED version 6.1-c64 (assembleur)", 13, 13
            .byte "Editeur de texte facon EDIT", 13
            .byte "pour Commodore 64", 13, 13
            .byte "Texte    : ", 0

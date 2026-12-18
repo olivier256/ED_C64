@@ -45,6 +45,10 @@ slen_hi: .res   5
 hused:   .res   2                       ; total
 rec:     .res   8                       ; en-tete d'un enregistrement
 s_sav:   .res   1
+hs:      .res   2                       ; copies par morceaux
+hd:      .res   2
+hc:      .res   2
+hn:      .res   1
 
 
         .code
@@ -571,6 +575,106 @@ hi_out: lda     #$35                    ; E/S seules : BASIC et KERNAL masques
         cli
         rts
 
+; Copies entre le texte et les reserves (comme copy_fwd et copy_bwd),
+; par morceaux de HCH octets : les interruptions ne sont coupees qu'un
+; peu plus de 2000 cycles d'affilee, sinon celle qui colore la barre
+; d'etat (scr.s) arriverait trop tard et l'ecran clignoterait.
+HCH     = 128
+
+hcopy_fwd:
+        jsr     hc_take
+@lp:    jsr     hc_chunk
+        beq     @done
+        lda     hs
+        sta     h_src
+        lda     hs+1
+        sta     h_src+1
+        lda     hd
+        sta     h_dst
+        lda     hd+1
+        sta     h_dst+1
+        jsr     hc_copy_f
+        clc                             ; hs, hd += n
+        lda     hs
+        adc     hn
+        sta     hs
+        bcc     :+
+        inc     hs+1
+:       clc
+        lda     hd
+        adc     hn
+        sta     hd
+        bcc     @lp
+        inc     hd+1
+        bne     @lp
+@done:  rts
+
+hcopy_bwd:
+        jsr     hc_take
+@lp:    jsr     hc_chunk                ; hc diminue d'abord : la fin
+        beq     @done
+        clc                             ; h_src = hs + hc (le reste)
+        lda     hs
+        adc     hc
+        sta     h_src
+        lda     hs+1
+        adc     hc+1
+        sta     h_src+1
+        clc
+        lda     hd
+        adc     hc
+        sta     h_dst
+        lda     hd+1
+        adc     hc+1
+        sta     h_dst+1
+        jsr     hc_copy_b
+        jmp     @lp
+@done:  rts
+
+; Garde les parametres de la copie
+hc_take:
+        ldx     #5
+:       lda     h_src,x
+        sta     hs,x
+        dex
+        bpl     :-
+        rts
+
+; Prochain morceau : hn = min(hc, HCH), hc -= hn ; Z = 1 s'il n'y a plus rien
+hc_chunk:
+        lda     hc+1
+        bne     @big
+        lda     hc
+        beq     @none
+        cmp     #HCH
+        bcc     :+
+@big:   lda     #HCH
+:       sta     hn
+        sec
+        lda     hc
+        sbc     hn
+        sta     hc
+        bcs     :+
+        dec     hc+1
+:       lda     #1                      ; Z = 0
+@none:  rts
+
+hc_copy_f:
+        jsr     hc_n
+        jsr     hi_in
+        jsr     copy_fwd
+        jmp     hi_out
+hc_copy_b:
+        jsr     hc_n
+        jsr     hi_in
+        jsr     copy_bwd
+        jmp     hi_out
+hc_n:   lda     hn
+        sta     h_cnt
+        lda     #0
+        sta     h_cnt+1
+        rts
+
 ; A/X : longueur de la reserve Y
 st_len:
         lda     slen_lo,y
@@ -659,9 +763,7 @@ s_open:
         lda     h_cnt+1
         sbc     w3+1
         sta     h_cnt+1
-        jsr     hi_in
-        jsr     copy_bwd
-        jsr     hi_out
+        jsr     hcopy_bwd
         ldy     s_sav
         clc
         lda     slen_lo,y
@@ -712,9 +814,7 @@ s_close:
         lda     h_cnt+1
         sbc     h_src+1
         sta     h_cnt+1
-        jsr     hi_in
-        jsr     copy_fwd
-        jsr     hi_out
+        jsr     hcopy_fwd
         ldy     s_sav
         sec
         lda     slen_lo,y
@@ -833,9 +933,7 @@ st_set:
         lda     w2+1
         sbc     h_cnt+1
         sta     w2+1
-        jsr     hi_in
-        jsr     copy_fwd
-        jsr     hi_out
+        jsr     hcopy_fwd
         jmp     @seg
 @ok:    clc
         rts
@@ -946,9 +1044,7 @@ st_insert:
         sta     h_cnt
         lda     w2+1
         sta     h_cnt+1
-        jsr     hi_in
-        jsr     copy_fwd
-        jsr     hi_out
+        jsr     hcopy_fwd
         jsr     buf_grow
         lda     w2
         ldx     w2+1
@@ -985,9 +1081,7 @@ st_copy:
         sta     h_cnt
         lda     r_n+1
         sta     h_cnt+1
-        jsr     hi_in
-        jsr     copy_fwd
-        jsr     hi_out
+        jsr     hcopy_fwd
         clc
 @done:  rts
 
@@ -1080,9 +1174,7 @@ jn_push:
         sta     h_cnt
         lda     r_n+1
         sta     h_cnt+1
-        jsr     hi_in
-        jsr     copy_fwd
-        jsr     hi_out
+        jsr     hcopy_fwd
         clc                             ; total, a la fin
         lda     w3
         adc     #6
@@ -1200,9 +1292,7 @@ jn_pop:
         sta     h_cnt
         lda     r_n+1
         sta     h_cnt+1
-        jsr     hi_in
-        jsr     copy_fwd
-        jsr     hi_out
+        jsr     hcopy_fwd
         lda     rec                     ; coupe en deux : UDEL, UINS
         sta     slen_lo+ST_UDEL
         lda     rec+1

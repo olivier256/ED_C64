@@ -2,6 +2,15 @@ Version
 =======
 (de la plus recente a la plus ancienne)
 
+6.1-c64    Titre : l'asterisque d'un texte modifie passe devant le nom
+           ("* nom"). Barre d'etat en lettres blanches sur fond cyan
+           (rouge pour un avertissement), grace a une interruption de
+           balayage qui change la couleur du fond pour la derniere rangee ;
+           elle remplace celle du CIA (clavier lu 50 fois par seconde).
+           A droite, la memoire occupee par le texte en pour cent au lieu
+           de INS/RFP (le curseur montre deja le mode). A gauche, une seule
+           aide : "C= : Menus" (F8 marche toujours).
+
 6.0-c64    Reecriture complete en assembleur 6502 (ca65), memes menus et
            memes boites que la version en C. Texte de 31 488 caracteres
            (12,5 Ko en C), programme de 109 blocs (173). Une frappe ou un

@@ -9,7 +9,7 @@
 
         .import scr_init, scr_done, scr_begin, scr_flush, scr_cursor
         .import scr_shape, scr_blink, scr_fill, scr_puts, scr_over
-        .import scr_attr, rowlo, rowhi
+        .import scr_attr, rowlo, rowhi, sbar_bg
         .import kbd_init, kbd_done, kbd_pending, kbd_get, kbd_alttap
         .import kbd_altdown, key_cmd, printable, kbd_flush
         .import buf_reset, buf_at, buf_ins1, buf_del, buf_rfind_nl
@@ -58,7 +58,8 @@ bar_hot: .res   1
 shown_hot:.res  1
 st_gen:  .res   1                       ; ce que montre la barre d'etat
 st_none: .res   1
-st_ins:  .res   1
+st_pct:  .res   1
+pctbuf:  .res   5
 thumb:   .res   1                       ; rangee du pave, $FF : a dessiner
 fname:   .res   NAMELEN                 ; "8:nom", vide : sans nom
 title_l: .res   SCOLS                   ; titre affiche
@@ -181,7 +182,7 @@ main_loop:
         lda     $A2
         sec
         sbc     msg_t
-        cmp     #180
+        cmp     #150                    ; 3 s (horloge a 50 Hz, voir scr.s)
         bcc     @blink
         lda     #0
         sta     msg+1
@@ -1290,11 +1291,46 @@ para_down:
 
 ; ============================================================ ecran
 
-SDIV    = SCOLS - 6                     ; separateur de la barre d'etat
+SDIV    = SCOLS - 10                    ; separateur de la barre d'etat
 
-; Barre d'etat : le message ou l'aide, puis le mode de frappe. A = 1 :
-; tout redessiner.
+; Barre d'etat : le message ou l'aide, puis la memoire occupee par le
+; texte, en pour cent. Ecrite en blanc ; la couleur du fond de la barre
+; (cyan, rouge pour un avertissement) est posee par l'interruption de
+; balayage de scr.s, d'apres sbar_bg. A = 1 : tout redessiner.
 draw_status:
+        sta     tmp5
+        ; pour cent occupes : tlen * 209 / 65536 (31 488 * 209 / 65536
+        ; = 100,4 : 100 % quand le texte est plein)
+        lda     #0
+        sta     tmp1                    ; produit sur 24 bits : tmp1..3
+        sta     tmp2
+        sta     tmp3
+        lda     tlen
+        sta     w1
+        lda     tlen+1
+        sta     w1+1
+        lda     #0
+        sta     w2                      ; tlen decale, 24 bits : w1, w2
+        lda     #209
+        sta     tmp4
+@mul:   lsr     tmp4
+        bcc     :+
+        clc
+        lda     tmp1
+        adc     w1
+        sta     tmp1
+        lda     tmp2
+        adc     w1+1
+        sta     tmp2
+        lda     tmp3
+        adc     w2
+        sta     tmp3
+:       asl     w1
+        rol     w1+1
+        rol     w2
+        lda     tmp4
+        bne     @mul
+        lda     tmp5                    ; quelque chose a change ?
         bne     @draw
         lda     msg_gen
         cmp     st_gen
@@ -1305,31 +1341,33 @@ draw_status:
         inx
 :       cpx     st_none
         bne     @draw
-        lda     insmode
-        cmp     st_ins
+        lda     tmp3
+        cmp     st_pct
         bne     @draw
         rts
 @draw:  lda     msg_gen
         sta     st_gen
-        lda     insmode
-        sta     st_ins
+        lda     tmp3
+        sta     st_pct
         lda     #0
         sta     st_none
         lda     msg+1
         bne     :+
         inc     st_none
-:       ldx     #A_STAT
+:       ldx     #C_CYAN                 ; fond de la barre
         lda     msg+1
         beq     :+
         lda     msg_warn
         beq     :+
-        ldx     #A_WARN
-:       stx     s_attr
+        ldx     #C_LRED
+:       stx     sbar_bg
+        lda     #A_STAT
+        sta     s_attr
         lda     #SROW
         sta     s_row
         lda     #0
         sta     s_col
-        lda     #SDIV
+        lda     #SCOLS
         sta     s_n
         lda     #' '
         jsr     scr_fill
@@ -1345,30 +1383,51 @@ draw_status:
 :       sta     ptr1
         stx     ptr1+1
         jsr     scr_puts
-        lda     #A_STAT
-        sta     s_attr
-        lda     #SDIV
+        lda     #SDIV                   ; (coupe un message trop long)
         sta     s_col
         lda     #SCOLS - SDIV
         sta     s_n
         lda     #' '
         jsr     scr_fill
-        lda     #SDIV
-        sta     s_col
         lda     #1
         sta     s_n
         lda     #G_V
         jsr     scr_fill
+        ; "Mem  94%", le signe % en colonne SCOLS - 2
         lda     #SDIV + 2
         sta     s_col
-        lda     #<m_ins
-        ldx     #>m_ins
-        ldy     insmode
-        bne     :+
-        lda     #<m_ovr
-        ldx     #>m_ovr
-:       sta     ptr1
+        lda     #<m_mem
+        ldx     #>m_mem
+        sta     ptr1
         stx     ptr1+1
+        jsr     scr_puts
+        lda     #'%'                    ; pctbuf : "nnn%", cadre a droite
+        sta     pctbuf+3
+        lda     #0
+        sta     pctbuf+4
+        lda     st_pct
+        ldx     #' '
+        stx     pctbuf
+        stx     pctbuf+1
+        ldy     #2
+@dig:   ldx     #0                      ; A / 10 -> X, reste dans A
+:       cmp     #10
+        bcc     :+
+        sbc     #10
+        inx
+        bne     :-
+:       ora     #'0'
+        sta     pctbuf,y
+        txa
+        beq     :+
+        dey
+        bpl     @dig
+:       lda     #SCOLS - 5
+        sta     s_col
+        lda     #<pctbuf
+        sta     ptr1
+        lda     #>pctbuf
+        sta     ptr1+1
         jmp     scr_puts
 
 ; Cadre du texte : rangees TROW0 - 1 et TROW0 + TROWS, et les couleurs
@@ -1535,11 +1594,20 @@ draw_scroll:
 ; redessiner.
 draw_title:
         sta     tmp5
-        ; titre : " nom * "
+        ; titre : " nom " ou " * nom " si le texte a ete modifie
         ldx     #0
         lda     #' '
         sta     title_b,x
         inx
+        lda     dirty
+        beq     :+
+        lda     #'*'
+        sta     title_b,x
+        inx
+        lda     #' '
+        sta     title_b,x
+        inx
+:       stx     tmp3                    ; debut du nom
         ldy     #0                      ; apres le ':' de "8:nom"
 @colon: lda     fname,y
         beq     @nocol
@@ -1555,7 +1623,7 @@ draw_title:
         iny
         cpx     #30
         bcc     @copy
-@end:   cpx     #1
+@end:   cpx     tmp3
         bne     :+
         ldy     #0                      ; sans nom
 @sn:    lda     m_noname,y
@@ -1564,14 +1632,6 @@ draw_title:
         inx
         iny
         bne     @sn
-:       lda     dirty
-        beq     :+
-        lda     #' '
-        sta     title_b,x
-        inx
-        lda     #'*'
-        sta     title_b,x
-        inx
 :       lda     #' '
         sta     title_b,x
         inx
@@ -2167,13 +2227,12 @@ c_about:jsr     about_box
 
 ; ============================================================ textes
         .rodata
-m_help:  .byte   "F1=Aide   C= ou F8=Menus", 0
-m_ins:   .byte   "INS", 0
-m_ovr:   .byte   "RFP", 0
+m_help:  .byte   "C= : Menus", 0
+m_mem:   .byte   "Mem", 0
 m_noname:.byte   "sans-nom", 0
 m_full:  .byte   "Memoire pleine", 0
-m_part:  .byte   "Memoire pleine : collage partiel", 0
-m_nundo: .byte   "Annulation impossible : memoire", 0
+m_part:  .byte   "Collage partiel : memoire", 0
+m_nundo: .byte   "Plus de memoire pour annuler", 0
 m_noundo:.byte   "Rien a annuler", 0
 m_noredo:.byte   "Rien a refaire", 0
 m_undone:.byte   "Modification annulee", 0

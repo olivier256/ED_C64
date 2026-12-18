@@ -34,6 +34,9 @@ La disquette `ed.d64` contient aussi `LISEZ-MOI`, un court texte d'essai.
 - **Menus façon EDIT** : C= (appuyé puis relâché seul) ou F8 active la
   barre ; C=+F, C=+E, C=+R ou C=+A ouvre directement un menu. Les commandes
   indisponibles sont grisées.
+- **Barre d'état** en bas : les messages, ou « C= : Menus », et à
+  droite la mémoire occupée par le texte, en pour cent. Le nom du fichier
+  est sur le cadre, précédé d'un astérisque si le texte a été modifié.
 - **Boîtes Ouvrir / Enregistrer sous** : liste des fichiers SEQ de la
   disquette, nom de la disquette, choix du lecteur (8 à 11), filtre avec
   `*` et `?`.
@@ -94,6 +97,9 @@ ED n'utilise que les 64 Ko du C64 :
 ED tourne avec le BASIC et le KERNAL masqués. Il ne remet le KERNAL que
 le temps d'un appel (lecteur, clavier), et ses interruptions le remettent
 d'elles-mêmes pour lire le clavier (`kern` et `irq` dans `src/kbd.s`).
+La barre d'état est en blanc sur cyan alors que le C64 n'a qu'une couleur
+de fond : une interruption de balayage change cette couleur le temps de
+la dernière rangée (`rast` dans `src/scr.s`).
 Les commandes logées en `$E000` sont chargées à la suite du programme,
 puis recopiées au démarrage ; le texte recouvre ensuite leur image. Les
 détails sont dans `ed.cfg` et `src/ed.inc`.

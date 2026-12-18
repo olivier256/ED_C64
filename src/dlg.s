@@ -40,7 +40,7 @@
         .export ctl_ptr
         .import scr_fill, scr_puts, scr_attr, scr_box, scr_shadow, scr_begin
         .import scr_flush, scr_cursor, scr_over, kbd_wait, kbd_get
-        .import kbd_pending, printable, toupper
+        .import kbd_pending, printable, toupper, sbar_bg
 
 ; Description d'une boite
 D_TITLE = 0
@@ -130,6 +130,8 @@ st_hint:
         sta     s_col
         lda     #SCOLS
         sta     s_n
+        lda     #C_CYAN
+        sta     sbar_bg
         lda     #A_STAT
         sta     s_attr
         lda     #' '
