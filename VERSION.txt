@@ -2,6 +2,13 @@ Version
 =======
 (de la plus recente a la plus ancienne)
 
+6.0-c64    Reecriture complete en assembleur 6502 (ca65), memes menus et
+           memes boites que la version en C. Texte de 31 488 caracteres
+           (12,5 Ko en C), programme de 109 blocs (173). Une frappe ou un
+           deplacement en moins d'une image ; le tampon a trou suit le
+           curseur pendant que le clavier attend. Les commandes a boites
+           vivent sous le KERNAL ; BASIC et KERNAL masques en permanence.
+
 5.0.2-c64  Portage sur Commodore 64 (cc65) depuis ED 5.0.2 pour MS-DOS.
            Meme moteur (retour a la ligne, annulation a plusieurs niveaux,
            enregistrement verifie), memes menus et boites facon EDIT, en
