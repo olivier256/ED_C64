@@ -1,0 +1,13 @@
+Version
+=======
+(de la plus recente a la plus ancienne)
+
+5.0.2-c64  Portage sur Commodore 64 (cc65) depuis ED 5.0.2 pour MS-DOS.
+           Meme moteur (retour a la ligne, annulation a plusieurs niveaux,
+           enregistrement verifie), memes menus et boites facon EDIT, en
+           40 colonnes. Fichiers SEQ en PETSCII, lecteurs 8 a 11.
+           Clavier : C= seul ou F8 pour les menus, RUN/STOP pour Echap,
+           <- pour Tab, C=+deplacement pour selectionner (F1 : la liste).
+           Memoire : texte dans la memoire principale (12,5 Ko), reserves
+           sous les E/S (4 Ko), 8 Ko de code sous le KERNAL, masque pendant
+           l'execution. Pas de sauvegarde automatique ni de .BAK.
